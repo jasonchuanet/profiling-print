@@ -2,9 +2,11 @@
 
 Print RGB TIFF test charts at actual size with color adjustment turned off, so you can measure them to build a custom ICC printer profile. Profiling Print is an independent macOS alternative to the **Adobe Color Printer Utility** (ACPU). Adobe lists ACPU as unsupported on macOS Catalina 10.15 and later. [Adobe’s compatibility note](https://helpx.adobe.com/photoshop/kb/no-color-management-option-missing.html)
 
+![Profiling Print on macOS previewing a four-inch test chart with an Epson demo queue and No Color Adjustment selected](docs/profiling-print.jpg)
+
 ## Download and open
 
-1. From the [latest GitHub release](https://github.com/jasonchuanet/profiling-print/releases/latest), download the macOS ZIP under **Assets**. Downloads currently require access to this repository.
+1. From the [latest GitHub release](https://github.com/jasonchuanet/profiling-print/releases/latest), download the macOS ZIP under **Assets**.
 2. Unzip the download and move **Profiling Print.app** to **Applications**. The ZIP includes both Apple silicon and Intel builds in one app. Homebrew and Xcode are unnecessary to run it.
 3. Open the app. It is ad-hoc signed and has no Apple notarization. If macOS blocks the first launch and you trust the download, choose **Open Anyway** in **System Settings → Privacy & Security**. On Catalina, use **System Preferences → Security & Privacy → General**. [Apple’s instructions](https://support.apple.com/en-us/102445)
 
@@ -49,6 +51,10 @@ Profiling Print ignores embedded ICC profiles and preserves the TIFF’s RGB val
 ## How this app was made
 
 OpenAI Codex, an AI coding agent, wrote and updated the app and its documentation. Codex built the app and tested its macOS print path on the maintainer’s Mac using local file capture.
+
+## License
+
+Profiling Print is licensed under the [GNU General Public License, version 3](LICENSE). Each release includes a source archive for that version. LibTIFF is distributed under its own license, included in the app bundle.
 
 <details>
 <summary>Build from source and use the command line</summary>

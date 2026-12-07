@@ -35,6 +35,7 @@ mac: $(BUILD)/ProfilingPrint $(BUILD)/profiling-print
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp mac/Info.plist "$(APP)/Contents/Info.plist"
 	cp mac/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
+	cp LICENSE "$(APP)/Contents/Resources/Profiling-Print-License.txt"
 	cp $(BUILD)/ProfilingPrint $(BUILD)/profiling-print "$(APP)/Contents/MacOS/"
 ifneq ($(strip $(TIFF_LICENSE)),)
 	cp "$(TIFF_LICENSE)" "$(APP)/Contents/Resources/LibTIFF-License.md"
