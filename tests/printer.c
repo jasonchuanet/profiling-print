@@ -48,6 +48,25 @@ static const char epson[] =
     "*EPIJ_Qual 33/Fine: \"\"\n"
     "*EPIJ_Qual 52/SuperPhoto: \"\"\n"
     "*CloseUI: *EPIJ_Qual\n"
+    "*OpenUI *EPIJ_FdSo/Paper Source: PickOne\n"
+    "*DefaultEPIJ_FdSo: 11\n"
+    "*EPIJ_FdSo 11/Auto Select: \"\"\n"
+    "*EPIJ_FdSo 0/Rear Paper Feeder: \"\"\n"
+    "*CloseUI: *EPIJ_FdSo\n"
+    "*OpenUI *EPIJ_HdofClSp/Use Generic RGB: PickOne\n"
+    "*DefaultEPIJ_HdofClSp: 1\n"
+    "*EPIJ_HdofClSp 0/Off: \"\"\n"
+    "*EPIJ_HdofClSp 1/On: \"\"\n"
+    "*CloseUI: *EPIJ_HdofClSp\n"
+    "*OpenUI *Resolution/Resolution: PickOne\n"
+    "*DefaultResolution: 360x360dpi\n"
+    "*Resolution 360x360dpi/360 x 360 dpi: \"\"\n"
+    "*Resolution 720x720dpi/720 x 720 dpi: \"\"\n"
+    "*CloseUI: *Resolution\n"
+    "*APPrinterPreset LusterPhoto/Photo on Luster: \"\n"
+    "*EPIJ_Medi 27\n"
+    "*EPIJ_Qual 52\n"
+    "*Resolution 720x720dpi\"\n"
     "*UIConstraints: *EPIJ_Qual 52 *EPIJ_Medi 0\n";
 
 static PPDriver fixture(const char *options)
@@ -68,6 +87,8 @@ static PPDriver fixture(const char *options)
 static void expect(cups_option_t *options, int count, const char *key, const char *expected)
 {
     const char *value = cupsGetOption(key, count, options);
+    if (!value || strcmp(value, expected) != 0)
+        fprintf(stderr, "Expected %s=%s, got %s\n", key, expected, value ? value : "(missing)");
     assert(value && strcmp(value, expected) == 0);
 }
 
@@ -79,12 +100,13 @@ int main(int argc, char **argv)
     cups_option_t *options;
 
     /* Also inspect a real PPD when provided as a local test input. */
-    if (argc == 5) {
+    if (argc == 5 || argc == 6) {
         ppd_file_t *ppd = ppdOpenFile(argv[1]);
         assert(ppd);
         PPDriver driver;
         pp_inspect_driver(ppd, &driver);
-        PPJob job = {.paper = argv[2], .media = argv[3], .quality = argv[4]};
+        PPJob job = {.paper = argv[2], .media = argv[3], .quality = argv[4],
+                     .source = argc == 6 ? argv[5] : NULL};
         if (!pp_job_options(driver, job, &paper, &count, &options, &error)) {
             fprintf(stderr, "%s\n", error.message);
             return 1;
@@ -97,12 +119,15 @@ int main(int argc, char **argv)
     }
 
     PPDriver driver = fixture(epson);
-    PPJob job = {.paper = "Letter", .media = "27", .quality = "52"};
+    PPJob job = {.paper = "Letter", .media = "27", .quality = "52", .source = "0"};
     assert(pp_job_options(driver, job, &paper, &count, &options, &error));
     expect(options, count, "EPIJ_CMat", "3");
     expect(options, count, "EPIJ_Medi", "27");
     expect(options, count, "MediaType", "27");
     expect(options, count, "EPIJ_Qual", "52");
+    expect(options, count, "EPIJ_FdSo", "0");
+    expect(options, count, "EPIJ_HdofClSp", "0");
+    expect(options, count, "Resolution", "720x720dpi");
     expect(options, count, "PageSize", "Letter");
     expect(options, count, "print-scaling", "none");
 #ifdef __APPLE__
@@ -114,6 +139,15 @@ int main(int argc, char **argv)
     cupsFreeOptions(count, options);
 
     job.media = "0";
+    job.quality = "33";
+    job.source = NULL;
+    ppdMarkDefaults(driver.ppd);
+    assert(pp_job_options(driver, job, &paper, &count, &options, &error));
+    expect(options, count, "EPIJ_FdSo", "11");
+    assert(!cupsGetOption("Resolution", count, options));
+    cupsFreeOptions(count, options);
+
+    job.quality = "52";
     assert(!pp_job_options(driver, job, &paper, &count, &options, &error));
     assert(strstr(error.message, "conflict"));
     job.paper = "Letter.NMgn";

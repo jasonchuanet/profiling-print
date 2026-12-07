@@ -24,6 +24,7 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
 {
     NSStackView *view = [NSStackView stackViewWithViews:views];
     view.orientation = orientation;
+    view.distribution = NSStackViewDistributionFill;
     view.alignment = orientation == NSUserInterfaceLayoutOrientationVertical ?
         NSLayoutAttributeLeading : NSLayoutAttributeCenterY;
     view.spacing = spacing;
@@ -32,7 +33,7 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
 
 @interface PPPreview : NSView
 @property (strong) NSImage *image;
-@property PPLayout layout;
+@property PPLayout targetLayout;
 @property BOOL showTarget;
 @end
 
@@ -42,10 +43,12 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
     (void)dirty;
     [[NSColor controlBackgroundColor] setFill];
     [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:10 yRadius:10] fill];
-    PPLayout layout = self.layout;
+    PPLayout layout = self.targetLayout;
+    if (layout.width <= 0 || layout.height <= 0)
+        return;
     CGFloat scale = MIN((NSWidth(self.bounds) - 58) / layout.width,
                         (NSHeight(self.bounds) - 52) / layout.height);
-    if (layout.width <= 0 || layout.height <= 0 || scale <= 0)
+    if (scale <= 0)
         return;
 
     NSRect sheet = NSMakeRect((NSWidth(self.bounds) - layout.width * scale) / 2,
@@ -254,6 +257,7 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
     self.fileDetails = label(@"Drag a TIFF into this window or choose a file.", 12, NSFontWeightRegular);
     self.fileDetails.textColor = NSColor.secondaryLabelColor;
     self.choose = [NSButton buttonWithTitle:@"Choose TIFF…" target:self action:@selector(chooseTarget:)];
+    [self.choose setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
     NSStackView *fileInfo = stack(@[self.fileName, self.fileDetails], NSUserInterfaceLayoutOrientationVertical, 4);
     NSStackView *header = stack(@[fileInfo, self.choose], NSUserInterfaceLayoutOrientationHorizontal, 16);
 
@@ -270,6 +274,7 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
     self.printers = [self picker:@"Printer"];
     self.printers.action = @selector(selectPrinter:);
     self.refresh = [NSButton buttonWithTitle:@"Refresh" target:self action:@selector(refreshPrinters:)];
+    [self.refresh setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
     NSView *printerControls = stack(@[self.printers, self.refresh],
                                     NSUserInterfaceLayoutOrientationHorizontal, 6);
     self.papers = [self picker:@"Paper size"];
@@ -285,9 +290,9 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
     self.feedRow = [self row:@"Paper Feed" control:self.feed];
     self.xPPI = [self resolutionField:@"Horizontal TIFF resolution in PPI" placeholder:@"X"];
     self.yPPI = [self resolutionField:@"Vertical TIFF resolution in PPI" placeholder:@"Y"];
-    [self.xPPI.widthAnchor constraintEqualToAnchor:self.yPPI.widthAnchor].active = YES;
     NSView *ppi = stack(@[self.xPPI, label(@"×", 12, NSFontWeightRegular), self.yPPI],
                         NSUserInterfaceLayoutOrientationHorizontal, 8);
+    [self.xPPI.widthAnchor constraintEqualToAnchor:self.yPPI.widthAnchor].active = YES;
     self.colorSetting = label(@"", 13, NSFontWeightMedium);
     self.colorSetting.lineBreakMode = NSLineBreakByTruncatingTail;
     NSArray *rows = @[[self row:@"Printer" control:printerControls],
@@ -303,6 +308,7 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
     NSView *body = stack(@[preview, settings], NSUserInterfaceLayoutOrientationHorizontal, 24);
     ((NSStackView *)body).alignment = NSLayoutAttributeTop;
     [preview.heightAnchor constraintEqualToAnchor:body.heightAnchor].active = YES;
+    [settings.topAnchor constraintEqualToAnchor:body.topAnchor].active = YES;
 
     self.status = label(@"", 12, NSFontWeightRegular);
     self.status.maximumNumberOfLines = 3;
@@ -580,7 +586,7 @@ static NSStackView *stack(NSArray<NSView *> *views, NSUserInterfaceLayoutOrienta
         PPTarget empty = {.width = 1, .height = 1, .x_ppi = 72, .y_ppi = 72};
         pp_layout(empty, sheet, job.landscape, &layout, &error);
     }
-    self.preview.layout = layout;
+    self.preview.targetLayout = layout;
     self.preview.showTarget = fits;
     [self.preview setNeedsDisplay:YES];
     self.layoutDetails.stringValue = fits ?

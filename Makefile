@@ -1,6 +1,7 @@
 CC ?= cc
 PYTHON ?= python3
 BUILD ?= build
+DIST ?= dist
 TIFF_CFLAGS ?= $(shell pkg-config --cflags libtiff-4)
 TIFF_LIBS ?= $(shell pkg-config --libs libtiff-4)
 CUPS_LIBS ?= -lcups
@@ -11,7 +12,7 @@ CORE_LIBS = $(TIFF_LIBS) $(CUPS_LIBS) -lz -lm
 OBJECTS = $(BUILD)/target.o $(BUILD)/printer.o
 APP = $(BUILD)/Profiling Print.app
 
-.PHONY: all mac check clean
+.PHONY: all mac release check clean
 
 all: $(BUILD)/profiling-print
 
@@ -35,8 +36,14 @@ mac: $(BUILD)/ProfilingPrint $(BUILD)/profiling-print
 	cp mac/Info.plist "$(APP)/Contents/Info.plist"
 	cp mac/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
 	cp $(BUILD)/ProfilingPrint $(BUILD)/profiling-print "$(APP)/Contents/MacOS/"
+ifneq ($(strip $(TIFF_LICENSE)),)
+	cp "$(TIFF_LICENSE)" "$(APP)/Contents/Resources/LibTIFF-License.md"
+endif
 	codesign --force --sign - "$(APP)/Contents/MacOS/profiling-print"
 	codesign --force --sign - "$(APP)"
+
+release:
+	+BUILD="$(BUILD)" DIST="$(DIST)" TIFF_ARCHIVE="$(TIFF_ARCHIVE)" MAKE="$(MAKE)" /bin/sh mac/release.sh
 
 $(BUILD)/test-printer: tests/printer.c $(OBJECTS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARNINGS) -std=c11 $(LDFLAGS) -o "$@" $^ $(CORE_LIBS)

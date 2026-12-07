@@ -90,7 +90,7 @@ void pp_inspect_driver(ppd_file_t *ppd, PPDriver *driver)
                                              "CNIJMediaType", NULL};
     static const char *const quality_names[] = {"EPIJ_Qual", "PrintQuality", "EPPrintQuality", "StpQuality",
                                                 "Quality", "cupsPrintQuality", "Resolution", NULL};
-    static const char *const source_names[] = {"InputSlot", "MediaSource", "EPInputSlot", NULL};
+    static const char *const source_names[] = {"EPIJ_FdSo", "InputSlot", "MediaSource", "EPInputSlot", NULL};
     ppdMarkDefaults(ppd);
     *driver = (PPDriver){
         .ppd = ppd,
@@ -186,18 +186,71 @@ static int add_if_supported(ppd_file_t *ppd, const char *key, const char *value,
     return count;
 }
 
-static int epson_options(PPDriver driver, const char *paper, const char *media,
+static ppd_choice_t *preset_choice(const char *preset, ppd_option_t *option)
+{
+    size_t key_length = strlen(option->keyword);
+    while (*preset) {
+        size_t length = strcspn(preset, "\r\n");
+        if (length > key_length + 2 && preset[0] == '*' &&
+            strncmp(preset + 1, option->keyword, key_length) == 0 &&
+            (preset[key_length + 1] == ' ' || preset[key_length + 1] == '\t')) {
+            const char *value = preset + key_length + 2;
+            value += strspn(value, " \t");
+            size_t value_length = strcspn(value, " \t\r\n");
+            char name[PPD_MAX_NAME];
+            if (value_length == 0 || value_length >= sizeof(name))
+                return NULL;
+            memcpy(name, value, value_length);
+            name[value_length] = '\0';
+            return ppdFindChoice(option, name);
+        }
+        preset += length;
+        preset += strspn(preset, "\r\n");
+    }
+    return NULL;
+}
+
+static const char *epson_resolution(PPDriver driver, const char *media, const char *quality)
+{
+    ppd_option_t *resolution = ppdFindOption(driver.ppd, "Resolution");
+    if (!resolution || !quality || strcmp(driver.quality->keyword, "EPIJ_Qual") != 0)
+        return NULL;
+
+    /* Epson's photo presets pair a vendor quality with the host raster resolution. */
+    const char *result = NULL;
+    for (ppd_attr_t *preset = ppdFindAttr(driver.ppd, "APPrinterPreset", NULL); preset;
+         preset = ppdFindNextAttr(driver.ppd, "APPrinterPreset", NULL)) {
+        if (!preset->value)
+            continue;
+        ppd_choice_t *preset_media = preset_choice(preset->value, driver.media);
+        ppd_choice_t *preset_quality = preset_choice(preset->value, driver.quality);
+        ppd_choice_t *preset_resolution = preset_choice(preset->value, resolution);
+        if (!preset_media || strcmp(preset_media->choice, media) != 0 ||
+            !preset_quality || strcmp(preset_quality->choice, quality) != 0 || !preset_resolution)
+            continue;
+        if (result && strcmp(result, preset_resolution->choice) != 0)
+            return NULL;
+        result = preset_resolution->choice;
+    }
+    return result;
+}
+
+static int epson_options(PPDriver driver, const char *paper, const char *media, const char *quality,
                          int count, cups_option_t **options)
 {
     static const char *const settings[][2] = {
         {"EPIJ_Ink_", "1"},     /* Color, including AccuPhoto on the P400. */
         {"EPIJ_Mode", "3"},     /* Advanced, enabling explicit quality and correction. */
         {"EPIJ_OSColMat", "1"}, /* Do not select the driver's ColorSync mode. */
+        {"EPIJ_HdofClSp", "0"}, /* Do not request the driver's Generic RGB handoff. */
         {"EPIJ_Hori", "0"},     /* Mirror image off. */
     };
     for (size_t i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
         count = add_if_supported(driver.ppd, settings[i][0], settings[i][1], count, options);
     count = add_if_supported(driver.ppd, "MediaType", media, count, options);
+    const char *resolution = epson_resolution(driver, media, quality);
+    if (resolution)
+        count = cupsAddOption("Resolution", resolution, count, options);
 
     /* Epson exposes the same sheet size in both its own ticket and PageSize. */
     char base[PPD_MAX_NAME];
@@ -214,7 +267,7 @@ static int epson_options(PPDriver driver, const char *paper, const char *media,
             }
         }
     }
-    /* Epson includes the specialty feed in the paper size name. */
+    /* Specialty feeds in EPIJ_PSrc are separate from the EPIJ_FdSo tray selection. */
     ppd_choice_t *selected = ppdFindChoice(driver.paper, paper);
     ppd_option_t *feed = ppdFindOption(driver.ppd, "EPIJ_PSrc");
     if (selected && feed) {
@@ -260,7 +313,7 @@ bool pp_job_options(PPDriver driver, PPJob job, PPPaper *paper, int *count,
         *count = cupsAddOption(driver.source->keyword, source, *count, options);
     *count = add_if_supported(driver.ppd, "ColorModel", "RGB", *count, options);
     if (strcmp(driver.media->keyword, "EPIJ_Medi") == 0)
-        *count = epson_options(driver, job.paper, media, *count, options);
+        *count = epson_options(driver, job.paper, media, quality, *count, options);
     static const char *const settings[][2] = {
         {"document-format", "application/pdf"},
         {"print-color-mode", "color"},
@@ -273,7 +326,6 @@ bool pp_job_options(PPDriver driver, PPJob job, PPPaper *paper, int *count,
 #ifdef __APPLE__
         /* Apple's raster filter uses application matching to bypass ColorSync. */
         {"AP_ColorMatchingMode", "AP_ApplicationColorMatching"},
-        {"AP.ColorMatchingMode", "AP_ApplicationColorMatching"},
 #else
         /* Linux cups-filters uses this switch to bypass its profile lookup. */
         {"cm-calibration", "true"},
