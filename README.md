@@ -2,6 +2,8 @@
 
 Print RGB TIFF test charts at actual size with color adjustment turned off, so you can measure them to build a custom ICC printer profile. Profiling Print is an independent macOS alternative to the **Adobe Color Printer Utility** (ACPU). Adobe lists ACPU as unsupported on macOS Catalina 10.15 and later. [Adobe’s compatibility note](https://helpx.adobe.com/photoshop/kb/no-color-management-option-missing.html)
 
+macOS’s built-in **ColorSync Utility** is enough to print profiling targets when **Print as Color Target** is available for your chart and printer. Open the target in ColorSync Utility, choose **File → Print**, then select **Print as Color Target** from the **Color** menu in the ColorSync Utility section. Check that the chart prints at its specified dimensions. Profiling Print adds actual-size layout checks, a PPI override, and command-line printing for repeatable jobs. [Apple’s guide to printing color targets](https://support.apple.com/en-ie/guide/colorsync-utility/csync4a8f2e5/mac)
+
 ![Profiling Print on macOS previewing a four-inch test chart with an Epson demo queue and No Color Adjustment selected](docs/profiling-print.jpg)
 
 ## Download and open
